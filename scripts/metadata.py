@@ -225,3 +225,112 @@ def update_existing_file_metadata(output_dir: Path, memory: Dict, sid: str, has_
                     add_gps_metadata(file, memory, has_exiftool)
                 except Exception:
                     pass
+
+
+def fix_timestamps_from_filenames(output_dir: Path, has_pywin32: bool) -> Dict:
+    """Fix file timestamps by parsing them from filenames.
+    
+    This fixes files where the filesystem timestamp doesn't match the filename.
+    Filename format: YYYY-MM-DD_HHMMSS_MediaType_SID.ext
+    
+    Args:
+        output_dir: Base output directory
+        has_pywin32: Whether pywin32 is available (Windows only)
+        
+    Returns:
+        Dictionary with statistics: {'fixed': int, 'skipped': int, 'failed': int}
+    """
+    import re
+    
+    # Regex pattern to match: YYYY-MM-DD_HHMMSS
+    filename_pattern = re.compile(r'^(\d{4}-\d{2}-\d{2})_(\d{6})')
+    
+    folders = [
+        output_dir / "images",
+        output_dir / "videos",
+        output_dir / "overlays",
+        output_dir / "composited" / "images",
+        output_dir / "composited" / "videos"
+    ]
+    
+    stats = {'fixed': 0, 'skipped': 0, 'failed': 0}
+    
+    for folder in folders:
+        if not folder.exists():
+            continue
+            
+        # Process all files (including in year subdirectories)
+        for file_path in folder.rglob("*"):
+            if not file_path.is_file():
+                continue
+                
+            # Parse filename
+            match = filename_pattern.match(file_path.name)
+            if not match:
+                stats['skipped'] += 1
+                continue
+                
+            date_part = match.group(1)  # YYYY-MM-DD
+            time_part = match.group(2)  # HHMMSS
+            
+            # Parse time components
+            hh = time_part[0:2]
+            mm = time_part[2:4]
+            ss = time_part[4:6]
+            
+            # Create datetime
+            timestamp_str = f"{date_part} {hh}:{mm}:{ss}"
+            
+            try:
+                dt = datetime.strptime(timestamp_str, '%Y-%m-%d %H:%M:%S')
+                timestamp = dt.timestamp()
+                timestamp_ns = int(timestamp * 1_000_000_000)
+                
+                # Set modification and access time
+                os.utime(file_path, (timestamp, timestamp))
+                
+                # Set creation/birth time (platform-specific)
+                system = platform.system()
+                
+                if system == 'Linux':
+                    try:
+                        os.utime(file_path, ns=(timestamp_ns, timestamp_ns))
+                    except (OSError, AttributeError):
+                        pass
+                        
+                elif system == 'Darwin':  # macOS
+                    # On macOS, use touch command to set birth time
+                    try:
+                        subprocess.run(['touch', '-t', dt.strftime('%Y%m%d%H%M.%S'), str(file_path)],
+                                     check=False, capture_output=True)
+                    except Exception:
+                        pass
+                        
+                elif system == 'Windows':
+                    if has_pywin32:
+                        try:
+                            import pywintypes
+                            import win32file
+                            import win32con
+                            
+                            wintime = pywintypes.Time(dt)
+                            handle = win32file.CreateFile(
+                                str(file_path),
+                                win32con.GENERIC_WRITE,
+                                win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE | win32con.FILE_SHARE_DELETE,
+                                None,
+                                win32con.OPEN_EXISTING,
+                                win32con.FILE_ATTRIBUTE_NORMAL,
+                                None
+                            )
+                            win32file.SetFileTime(handle, wintime, None, None)
+                            handle.close()
+                        except Exception:
+                            pass
+                            
+                stats['fixed'] += 1
+                
+            except Exception as e:
+                stats['failed'] += 1
+                
+    return stats

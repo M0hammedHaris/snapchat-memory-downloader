@@ -14,7 +14,7 @@ from typing import Dict, Tuple, List
 from snap_config import check_exiftool, check_pywin32, check_pillow, check_ffmpeg
 from snap_parser import parse_html_file
 from progress import ProgressTracker
-from metadata import set_file_timestamps, add_gps_metadata, update_existing_file_metadata
+from metadata import set_file_timestamps, add_gps_metadata, update_existing_file_metadata, fix_timestamps_from_filenames
 from compositor import find_overlay_pairs, composite_image, composite_video
 from error_logger import ErrorLogger
 from timezone_converter import (
@@ -1029,4 +1029,106 @@ class SnapchatDownloader:
                     print(f"  {tz_name}: {count} files")
             print(f"\nConversion details saved to: {tz_tracker.tracking_file}")
             print(f"{'='*60}\n")
+
+    def organize_by_year(self) -> Dict:
+        """Organize all files into year-based subdirectories.
+        
+        For each folder (images/, videos/, overlays/, composited/images/, composited/videos/),
+        creates year subdirectories (e.g., 2023/, 2024/) and moves files based on
+        the year prefix in the filename (YYYY-MM-DD_...).
+        
+        Returns:
+            Dictionary with statistics: {'moved': int, 'skipped': int, 'total': int}
+        """
+        import re
+        
+        print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Organizing files by year...")
+        
+        # Pattern to extract year from filename: YYYY-MM-DD_...
+        year_pattern = re.compile(r'^(\d{4})')
+        
+        folders = [
+            self.output_dir / "images",
+            self.output_dir / "videos",
+            self.output_dir / "overlays",
+            self.output_dir / "composited" / "images",
+            self.output_dir / "composited" / "videos"
+        ]
+        
+        stats = {'moved': 0, 'skipped': 0, 'total': 0}
+        
+        for folder in folders:
+            if not folder.exists():
+                continue
+                
+            print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Processing {folder.relative_to(self.output_dir)}...")
+            
+            # Get all files in the directory (not in subdirectories)
+            files = [f for f in folder.iterdir() if f.is_file()]
+            stats['total'] += len(files)
+            
+            for file_path in files:
+                # Extract year from filename
+                match = year_pattern.match(file_path.name)
+                
+                if not match:
+                    print(f"  ? No year match: {file_path.name}")
+                    stats['skipped'] += 1
+                    continue
+                    
+                year = match.group(1)
+                
+                # Create year subdirectory
+                year_dir = folder / year
+                year_dir.mkdir(exist_ok=True)
+                
+                # Check if file already exists in destination
+                dest_path = year_dir / file_path.name
+                
+                if dest_path.exists():
+                    print(f"  - Already exists: {year}/{file_path.name}")
+                    stats['skipped'] += 1
+                    continue
+                    
+                # Move file to year subdirectory
+                try:
+                    file_path.rename(dest_path)
+                    print(f"  ✓ Moved: {file_path.name} → {year}/")
+                    stats['moved'] += 1
+                except Exception as e:
+                    print(f"  ✗ Failed to move {file_path.name}: {e}")
+                    stats['skipped'] += 1
+        
+        # Print summary
+        print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Organization Complete!")
+        print(f"{'='*60}")
+        print(f"Total files: {stats['total']}")
+        print(f"Moved: {stats['moved']}")
+        print(f"Skipped: {stats['skipped']}")
+        print(f"{'='*60}\n")
+        
+        return stats
+
+    def fix_all_timestamps(self) -> Dict:
+        """Fix file timestamps by parsing them from filenames.
+        
+        This ensures that filesystem timestamps match the dates in filenames.
+        Useful when timestamps weren't set correctly during download.
+        
+        Returns:
+            Dictionary with statistics: {'fixed': int, 'skipped': int, 'failed': int}
+        """
+        print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Fixing file timestamps from filenames...")
+        
+        stats = fix_timestamps_from_filenames(self.output_dir, self.has_pywin32)
+        
+        # Print summary
+        print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Timestamp Fix Complete!")
+        print(f"{'='*60}")
+        print(f"Fixed: {stats['fixed']}")
+        print(f"Skipped: {stats['skipped']}")
+        print(f"Failed: {stats['failed']}")
+        print(f"{'='*60}\n")
+        
+        return stats
 

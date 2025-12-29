@@ -64,9 +64,11 @@ This tool automatically downloads all your Snapchat memories (photos and videos)
 **Key Features:**
 - 🎯 **Interactive menu** - User-friendly interface with arrow key navigation (no command-line expertise needed!)
 - 📁 Organizes files into `images/`, `videos/`, and `overlays/` folders
+- 📅 **Year-based organization** - Optionally organize files into year subdirectories (e.g., `2023/`, `2024/`)
 - 🎨 **Overlay compositing** - Combine Snapchat overlays (stickers, text, filters) back onto your photos and videos
 - 📅 Human-readable filenames with timestamps (e.g., `2025-10-16_194703_Image_9ce001ca.jpg`)
 - ⏰ Preserves Snapchat creation dates in file metadata
+- 🔧 **Timestamp fixing** - Ensures filesystem timestamps match filenames (fixes metadata issues)
 - 📍 Automatic GPS coordinate embedding when ExifTool is installed
 - 🔄 Resume capability - tracks progress and skips already-downloaded files
 - 🛡️ Rate limit handling with automatic retry and exponential backoff
@@ -139,6 +141,18 @@ python download_snapchat_memories.py --convert-timezone
 **Check what's been downloaded:**
 ```bash
 python download_snapchat_memories.py --verify
+```
+
+**Organize files by year:**
+```bash
+# Organize files into year-based subdirectories (e.g., memories/images/2023/, memories/images/2024/)
+python download_snapchat_memories.py --organize-by-year
+```
+
+**Fix file timestamps:**
+```bash
+# Ensure filesystem timestamps match the dates in filenames
+python download_snapchat_memories.py --fix-timestamps
 ```
 
 That's it! Your memories will be organized in the `memories/` folder with human-readable filenames and proper timestamps.
@@ -359,6 +373,59 @@ After conversion, the script shows:
 - List of all timezones detected with file counts
 - Example: "America/New_York: 150 files, Europe/London: 25 files"
 
+#### File Organization
+
+**Organize by Year**
+
+Organize your memories into year-based subdirectories for easier browsing:
+
+```bash
+# Organize all files into year folders
+python download_snapchat_memories.py --organize-by-year
+```
+
+**What it does:**
+- Creates year subdirectories (e.g., `2023/`, `2024/`, `2025/`) within each folder
+- Moves files based on the year in the filename (`YYYY-MM-DD_...`)
+- Works across all folders: `images/`, `videos/`, `overlays/`, and `composited/`
+- Safe operation: skips files that already exist in destination
+
+**Example structure after organizing:**
+```
+memories/
+├── images/
+│   ├── 2023/
+│   │   └── 2023-05-20_143022_Image_abc12345.jpg
+│   ├── 2024/
+│   │   └── 2024-08-15_192034_Image_def67890.jpg
+│   └── 2025/
+│       └── 2025-01-10_103045_Image_ghi13579.jpg
+```
+
+**Fix File Timestamps**
+
+Ensure filesystem timestamps match the dates in your filenames (fixes metadata issues):
+
+```bash
+# Fix all file timestamps from filenames
+python download_snapchat_memories.py --fix-timestamps
+```
+
+**Why you might need this:**
+- Sometimes filesystem creation/modification times don't match the actual date in the filename
+- This can happen due to file transfers, cloud sync, or download issues
+- Photo apps and file browsers use filesystem timestamps for sorting
+
+**What it does:**
+- Parses the date and time from each filename (`YYYY-MM-DD_HHMMSS`)
+- Sets the file's modification time to match
+- Sets the file's creation/birth time to match (platform-specific)
+- Works recursively in all folders, including year subdirectories
+
+**Platform notes:**
+- **macOS/Linux**: Sets modification time (always works)
+- **Windows**: Also sets creation time if `pywin32` is installed
+
 #### All Available Options
 
 **Download Options:**
@@ -376,6 +443,13 @@ After conversion, the script shows:
 
 **Timezone Conversion Options:**
 - `--convert-timezone` - Convert all file timestamps and filenames from UTC to GPS-based local timezones (falls back to system timezone if GPS not available)
+
+**File Organization Options:**
+- `--organize-by-year` - Organize all files into year-based subdirectories (e.g., `2023/`, `2024/`) within each folder
+- `--fix-timestamps` - Fix file timestamps by parsing them from filenames (ensures filesystem creation/modification times match the dates in filenames)
+
+**Interactive Mode:**
+- `--interactive` - Show interactive menu with arrow key navigation (default if no other flags provided)
 
 ### Handling Rate Limits
 

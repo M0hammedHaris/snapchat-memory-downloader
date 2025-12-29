@@ -51,6 +51,8 @@ def show_interactive_menu():
         "[?]  Verify downloads",
         "[*]  Verify composited files",
         "[~]  Convert timezone (UTC -> GPS-based timezone)",
+        "[#]  Organize files by year (into year folders)",
+        "[T]  Fix file timestamps (from filenames)",
         "[X]  Exit"
     ]
 
@@ -86,6 +88,18 @@ def get_submenu_choice(title, options):
 
 def run_operation(args, downloader):
     """Execute the selected operation based on args."""
+
+    # Run organize by year
+    if args.organize_by_year:
+        print("Organizing files by year...")
+        downloader.organize_by_year()
+        return
+
+    # Run fix timestamps
+    if args.fix_timestamps:
+        print("Fixing file timestamps from filenames...")
+        downloader.fix_all_timestamps()
+        return
 
     # Run timezone conversion
     if args.convert_timezone:
@@ -187,6 +201,10 @@ def main():
                         help='Force rebuild of overlay pairs cache')
     parser.add_argument('--convert-timezone', action='store_true',
                         help='Convert all file timestamps and filenames from UTC to GPS-based timezone')
+    parser.add_argument('--organize-by-year', action='store_true',
+                        help='Organize all files into year-based subdirectories (e.g., 2023/, 2024/)')
+    parser.add_argument('--fix-timestamps', action='store_true',
+                        help='Fix file timestamps by parsing them from filenames (ensures filesystem timestamps match filenames)')
     parser.add_argument('--interactive', action='store_true',
                         help='Show interactive menu')
 
@@ -199,6 +217,8 @@ def main():
         args.apply_overlays,
         args.verify_composites,
         args.convert_timezone,
+        args.organize_by_year,
+        args.fix_timestamps,
     ])
 
     # Check dependencies before starting
@@ -221,6 +241,8 @@ def main():
             args.apply_overlays = False
             args.verify_composites = False
             args.convert_timezone = False
+            args.organize_by_year = False
+            args.fix_timestamps = False
             args.images_only = False
             args.videos_only = False
 
@@ -243,6 +265,10 @@ def main():
                 args.verify_composites = True
             elif menu_choice == 4:  # Convert timezone
                 args.convert_timezone = True
+            elif menu_choice == 5:  # Organize by year
+                args.organize_by_year = True
+            elif menu_choice == 6:  # Fix timestamps
+                args.fix_timestamps = True
             # Execute the operation
             run_operation(args, downloader)
 
